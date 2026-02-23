@@ -66,7 +66,7 @@ function setCachedResponse(key, data) {
 
 // GET /stats?owner=OWNER&repo=REPO
 // Header: X-API-Key: <your-key>
-app.get('/:owner/:repo', requireApiKey, statsRateLimiter, async (req, res) => {
+app.get('/:owner/:repo', statsRateLimiter, async (req, res) => {
   const { owner, repo } = req.params;
   if (!owner || !repo) {
     return res.status(400).json({ error: 'Missing required path params: owner, repo' });
