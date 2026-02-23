@@ -1,0 +1,13 @@
+{
+  "name": "repo_stats",
+  "version": "1.0.0",
+  "description": "Express API that returns GitHub repo statistics (LOC, commits, stars)",
+  "main": "server.js",
+  "scripts": {
+    "start": "node server.js"
+  },
+  "dependencies": {
+    "express": "^4.18.2",
+    "node-fetch": "^2.7.0"
+  }
+}
