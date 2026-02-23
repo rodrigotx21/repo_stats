@@ -1,15 +1,6 @@
-version: "3.9"
-
 services:
   repo_stats:
     build: .
     ports:
-      - "3000:3000"
-    volumes:
-      # Persist the generated .key file across restarts
-      - ./.key:/app/.key
-    environment:
-      - PORT=3000
-      # Optional: provide a GitHub personal access token to increase rate limits
-      # - GITHUB_TOKEN=your_token_here
+      - "5173:3000"
     restart: unless-stopped

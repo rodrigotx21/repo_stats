@@ -1,29 +1,27 @@
 const express = require('express');
 const fetch = require('node-fetch');
-const fs = require('fs');
-const path = require('path');
-const crypto = require('crypto');
+//const crypto = require('crypto');
+const rateLimit = require('express-rate-limit');
 
-const KEY_FILE = path.join(__dirname, '.key');
-const PORT = process.env.PORT || 3000;
+const PORT = 3000;
+//const API_KEY = crypto.randomBytes(32).toString("hex");
+const CACHE_TTL_MS = Number(process.env.CACHE_TTL_MS) || 24 * 60 * 60 * 1000; // 24 hours
+const RATE_LIMIT_WINDOW_MS = Number(process.env.RATE_LIMIT_WINDOW_MS) || 60 * 1000;
+const RATE_LIMIT_MAX = Number(process.env.RATE_LIMIT_MAX) || 30;
 
-// Generate or load the API key
-function getApiKey() {
-  if (fs.existsSync(KEY_FILE)) {
-    const key = fs.readFileSync(KEY_FILE, 'utf8').trim();
-    console.log(`Loaded existing API key from ${KEY_FILE}`);
-    return key;
-  }
-  const key = crypto.randomBytes(32).toString('hex');
-  fs.writeFileSync(KEY_FILE, key, 'utf8');
-  console.log(`Generated new API key and saved to ${KEY_FILE}`);
-  return key;
-}
+const responseCache = new Map();
 
-const API_KEY = getApiKey();
-console.log(`Your API key: ${API_KEY}`);
+//console.log(`Your API key: ${API_KEY}`);
 
 const app = express();
+
+const statsRateLimiter = rateLimit({
+  windowMs: RATE_LIMIT_WINDOW_MS,
+  max: RATE_LIMIT_MAX,
+  standardHeaders: true,
+  legacyHeaders: false,
+  message: { error: 'Too many requests, please try again later.' },
+});
 
 // Middleware: require X-API-Key header matching the stored key
 function requireApiKey(req, res, next) {
@@ -41,12 +39,44 @@ function monthsAgo(n) {
   return d.toISOString().split('T')[0];
 }
 
+function cacheKey(owner, repo) {
+  return `${owner.toLowerCase()}/${repo.toLowerCase()}`;
+}
+
+function getCachedResponse(key) {
+  const cached = responseCache.get(key);
+  if (!cached) {
+    return null;
+  }
+
+  if (Date.now() > cached.expiresAt) {
+    responseCache.delete(key);
+    return null;
+  }
+
+  return cached.data;
+}
+
+function setCachedResponse(key, data) {
+  responseCache.set(key, {
+    data,
+    expiresAt: Date.now() + CACHE_TTL_MS,
+  });
+}
+
 // GET /stats?owner=OWNER&repo=REPO
 // Header: X-API-Key: <your-key>
-app.get('/stats', requireApiKey, async (req, res) => {
-  const { owner, repo } = req.query;
+app.get('/:owner/:repo', requireApiKey, statsRateLimiter, async (req, res) => {
+  const { owner, repo } = req.params;
   if (!owner || !repo) {
-    return res.status(400).json({ error: 'Missing required query params: owner, repo' });
+    return res.status(400).json({ error: 'Missing required path params: owner, repo' });
+  }
+
+  const key = cacheKey(owner, repo);
+  const cached = getCachedResponse(key);
+  if (cached) {
+    res.set('X-Cache', 'HIT');
+    return res.json(cached);
   }
 
   const since = monthsAgo(1);
@@ -89,14 +119,18 @@ app.get('/stats', requireApiKey, async (req, res) => {
       stars = repoData.stargazers_count ?? null;
     }
 
-    return res.json({
+    const payload = {
       owner,
       repo,
       loc,
       commits_last_month: commits,
       stars,
       commits_since: since,
-    });
+    };
+
+    setCachedResponse(key, payload);
+    res.set('X-Cache', 'MISS');
+    return res.json(payload);
   } catch (err) {
     console.error(err);
     return res.status(500).json({ error: 'Failed to fetch repository statistics' });
@@ -105,5 +139,5 @@ app.get('/stats', requireApiKey, async (req, res) => {
 
 app.listen(PORT, () => {
   console.log(`repo_stats server listening on port ${PORT}`);
-  console.log(`Example: curl -H "X-API-Key: ${API_KEY}" "http://localhost:${PORT}/stats?owner=OWNER&repo=REPO"`);
+  console.log(`Example: curl "http://localhost:${PORT}/OWNER/REPO"`);
 });
