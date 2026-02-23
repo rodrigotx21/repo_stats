@@ -3,7 +3,7 @@ const fetch = require('node-fetch');
 //const crypto = require('crypto');
 const rateLimit = require('express-rate-limit');
 
-const PORT = 3000;
+const PORT = Number(process.env.PORT) || 3000;
 //const API_KEY = crypto.randomBytes(32).toString("hex");
 const CACHE_TTL_MS = Number(process.env.CACHE_TTL_MS) || 24 * 60 * 60 * 1000; // 24 hours
 const RATE_LIMIT_WINDOW_MS = Number(process.env.RATE_LIMIT_WINDOW_MS) || 60 * 1000;
